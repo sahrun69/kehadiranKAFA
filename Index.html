@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod Kehadiran Murid KAFA</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--a:#0f172a;--b:#1e3a8a;--aksen:#f97316;--butang:#1d4ed8;--th:#1e293b;--lembut:#ffedd5}
+:root[data-warna="ungu"]{--a:#2e1065;--b:#6d28d9;--aksen:#f59e0b;--butang:#6d28d9;--th:#3b0764;--lembut:#ede9fe}
+:root[data-warna="merah"]{--a:#4c0519;--b:#9f1239;--aksen:#eab308;--butang:#9f1239;--th:#4c0519;--lembut:#fee2e2}
+:root[data-warna="kelabu"]{--a:#111827;--b:#374151;--aksen:#0ea5e9;--butang:#0369a1;--th:#1f2937;--lembut:#e0f2fe}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:Poppins,sans-serif;margin:0;padding:16px;background:#f1f4f9;color:#172033;font-size:14px}
+header{display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;background:linear-gradient(135deg,var(--a),var(--b));border-bottom:5px solid var(--aksen);border-radius:14px;padding:12px;margin-bottom:24px}
+header img{width:70px;height:70px;object-fit:contain;background:#fff;border-radius:10px;padding:5px}
+h1{margin:0;font-size:1.4rem}h2{font-size:1.05rem;border-left:5px solid var(--aksen);padding-left:10px}
+input,select,button{font:inherit;padding:8px 14px;margin:3px;border-radius:999px;border:1px solid #b6c2d9;background:#fff}
+button{background:var(--butang);color:#fff;border:0;cursor:pointer}
+.alat{text-align:center}.wrap{overflow-x:auto;background:#fff}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #cbd3e1;padding:6px;text-align:center}
+th{background:var(--th);color:#fff;font-weight:600}
+td.nama{text-align:left}
+tfoot td{font-weight:700;background:var(--lembut)}
+.rendah{color:#b91c1c;font-weight:700}
+@media(max-width:600px){header{gap:8px!important}header img{width:44px;height:44px}h1{font-size:1rem}}
+.kad{max-width:520px;margin:0 auto 20px;background:#fff;border-radius:16px;padding:16px;box-shadow:0 4px 14px #0f172a1a}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.penuh{grid-column:1/-1}
+.kad label{display:block;text-align:left;font-weight:600;font-size:.85rem}
+.kad input,.kad select,.kad textarea{display:block;width:100%;margin:4px 0 0;border-radius:10px;font:inherit;font-weight:400;padding:10px 12px;border:1px solid #b6c2d9;background:#fff}
+.kad button,.kad label.btn{width:100%;margin:0;border-radius:10px;padding:11px;font-size:.9rem;font-weight:600}
+.kad label.btn{text-align:center;background:var(--butang);color:#fff;cursor:pointer}
+#mesej{margin-top:8px}
+@media print{.alat,#harian{display:none}body{background:#fff;padding:0;font-size:11px}.wrap{overflow:visible}tr{break-inside:avoid}@page{margin:8mm}}
+</style></head><body>
+<header><div><div id="tajukSekolah" style="text-transform:uppercase"></div><h1>REKOD KEHADIRAN MURID KAFA</h1></div></header>
+<div class="alat kad">
+<div class="grid">
+<label class="penuh">Nama sekolah<input id="sekolah"></label>
+<label class="penuh">Nama guru kelas<input id="guru"></label>
+<label>Tahun<input id="tahun" placeholder="cth: 1"></label>
+<label>Nama kelas<input id="kelas" placeholder="cth: Pintar"></label>
+<button id="buka" class="penuh">📂 Buka kelas</button>
+<label class="penuh">Tarikh<input id="tarikh" type="date"></label>
+<button id="edit">👥 Senarai murid</button><button onclick="print()">🖨️ Cetak laporan</button>
+<button id="sandar">⬇️ Muat turun rekod</button><label class="btn">⬆️ Muat naik rekod<input id="pulih" type="file" accept=".json" hidden></label>
+<label class="penuh">Warna<select id="warna"><option value="biru">Biru &amp; Jingga</option><option value="ungu">Ungu &amp; Emas</option><option value="merah">Merah Marun &amp; Emas</option><option value="kelabu">Kelabu &amp; Biru</option></select></label>
+</div>
+<div id="borang" hidden><p><textarea id="nama" rows="10" placeholder="Satu nama murid pada setiap baris"></textarea></p>
+<button id="simpanMurid">💾 Simpan senarai</button></div>
+<div id="mesej" role="status"></div>
+</div>
+<div id="harian"></div><div id="laporan"></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const HARI = ['Ahad','Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu'];
+const NAMA = {H:'Hadir', T:'Tidak hadir', S:'Sakit', K:'Kebenaran'};
+let D = null, S = null; // S = kelas yang sedang dibuka
+
+const kini = new Date();
+$('tarikh').value = new Date(kini - kini.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+// Semua data disimpan dalam browser ini sahaja
+const kunci = (t, k) => 'kafa:' + t + ':' + k;
+function baca(t, k) {
+  const teks = localStorage.getItem(kunci(t, k));
+  return teks ? JSON.parse(teks) : { guru: '', murid: [], rekod: [] };
+}
+function tulis() {
+  try { localStorage.setItem(kunci(...S), JSON.stringify(D)); return true; }
+  catch (e) { $('mesej').textContent = 'Gagal menyimpan dalam browser ini.'; return false; }
+}
+function buka() {
+  const t = $('tahun').value.trim().toUpperCase(), k = $('kelas').value.trim().toUpperCase();
+  tutup();
+  if (!t || !k) { $('mesej').textContent = 'Sila isi tahun dan nama kelas.'; return; }
+  S = [t, k];
+  try {
+    D = baca(...S);
+    if (!D.guru) D.guru = $('guru').value.trim();
+    $('mesej').textContent = '';
+    localStorage.setItem('kafa:akhir', JSON.stringify(S));
+  } catch (e) { D = S = null; $('mesej').textContent = 'Browser ini tidak membenarkan simpanan.'; return; }
+  $('guru').value = D.guru; $('nama').value = D.murid.join('\n');
+  $('borang').hidden = D.murid.length > 0;
+  tulis();
+  papar();
+}
+function mula() {
+  try {
+    $('sekolah').value = localStorage.getItem('kafa:sekolah') || '';
+    $('tajukSekolah').textContent = $('sekolah').value;
+    const akhir = JSON.parse(localStorage.getItem('kafa:akhir'));
+    if (akhir) { $('tahun').value = akhir[0]; $('kelas').value = akhir[1]; buka(); }
+  } catch (e) { $('mesej').textContent = 'Browser ini tidak membenarkan simpanan.'; }
+}
+
+function papar() {
+  if (!D) return;
+  const tarikh = $('tarikh').value;
+  const hariIni = {};
+  D.rekod.filter(r => r[0] === tarikh).forEach(r => hariIni[r[1]] = r[2]);
+  const sudah = Object.keys(hariIni).length;
+  $('harian').innerHTML = !D.murid.length ? '<p>Tiada murid. Klik Senarai murid untuk menambah nama.</p>' :
+    '<h2>TANDA KEHADIRAN ' + esc(tarikh) + (sudah ? ' (sudah disimpan)' : ' (belum disimpan)') + '</h2><div class="wrap"><table>' +
+    D.murid.map((m, i) => '<tr><td>' + (i + 1) + '</td><td class="nama">' + esc(m) + '</td><td><select data-i="' + i + '">' +
+      Object.entries(NAMA).map(([k, v]) => '<option value="' + k + '"' + ((hariIni[m] || 'H') === k ? ' selected' : '') + '>' + v + '</option>').join('') +
+      '</select></td></tr>').join('') + '</table></div><div class="alat"><button id="simpan">✅ Simpan kehadiran</button></div>';
+  if ($('simpan')) $('simpan').onclick = () => {
+    const tanda = [...document.querySelectorAll('[data-i]')].map(x => [D.murid[x.dataset.i], x.value]);
+    D.rekod = D.rekod.filter(x => x[0] !== tarikh).concat(tanda.map(x => [tarikh, x[0], x[1]]));
+    if (tulis()) { papar(); $('mesej').textContent = 'Kehadiran disimpan.'; }
+  };
+  laporan(tarikh);
+}
+
+function laporan(tarikh) {
+  const rekod = D.rekod.filter(r => r[0] <= tarikh);
+  const bulan = tarikh.slice(0, 7);
+  const hari = [...new Set(rekod.map(r => r[0]).filter(d => d.startsWith(bulan)))].sort();
+  const peta = {};
+  rekod.forEach(r => peta[r[0] + '|' + r[1]] = r[2]);
+  let jumlahHadir = 0, jumlahRekod = 0;
+  const baris = D.murid.map((m, i) => {
+    const semua = rekod.filter(r => r[1] === m), hadir = semua.filter(r => r[2] === 'H').length;
+    jumlahHadir += hadir; jumlahRekod += semua.length;
+    const p = semua.length ? hadir / semua.length * 100 : null;
+    return '<tr><td>' + (i + 1) + '</td><td class="nama">' + esc(m) + '</td>' +
+      hari.map(d => '<td>' + esc(peta[d + '|' + m] || '-') + '</td>').join('') +
+      '<td>' + hari.filter(d => peta[d + '|' + m] === 'H').length + '</td><td>' + hadir + '/' + semua.length + '</td>' +
+      '<td class="' + (p !== null && p < 80 ? 'rendah' : '') + '">' + (p === null ? '-' : p.toFixed(1)) + '</td></tr>';
+  }).join('');
+  const kepala = hari.map(d => '<th>' + Number(d.slice(8)) + '/' + Number(d.slice(5, 7)) + '<br>' + HARI[new Date(d + 'T12:00').getDay()] + '</th>').join('');
+  $('laporan').innerHTML = '<h2>LAPORAN ' + bulan.split('-').reverse().join('/') + ' • TAHUN ' + esc(S[0] + ' ' + S[1]) +
+    ' • GURU KELAS: ' + esc(D.guru || '________') + '</h2><div class="wrap"><table><thead><tr><th>Bil</th><th>Nama Murid</th>' + kepala +
+    '<th>Hadir bulan ini</th><th>Hadir terkumpul</th><th>%</th></tr></thead><tbody>' + baris + '</tbody><tfoot><tr><td></td><td class="nama">Jumlah hadir</td>' +
+    hari.map(d => '<td>' + D.murid.filter(m => peta[d + '|' + m] === 'H').length + '</td>').join('') +
+    '<td></td><td>' + jumlahHadir + '/' + jumlahRekod + '</td><td>' + (jumlahRekod ? (jumlahHadir / jumlahRekod * 100).toFixed(1) : '-') +
+    '</td></tr></tfoot></table></div><p>H = Hadir, T = Tidak hadir, S = Sakit, K = Kebenaran. Dikira sehingga ' + esc(tarikh) + '.</p>';
+}
+
+function tutup() { D = null; S = null; $('harian').innerHTML = $('laporan').innerHTML = ''; }
+$('buka').onclick = buka;
+$('tahun').oninput = $('kelas').oninput = () => { if (S) { tutup(); $('borang').hidden = true; $('guru').value = ''; } };
+$('sekolah').oninput = () => {
+  $('tajukSekolah').textContent = $('sekolah').value;
+  try { localStorage.setItem('kafa:sekolah', $('sekolah').value); } catch (e) {}
+};
+$('guru').oninput = () => { if (D) { D.guru = $('guru').value.trim(); tulis(); papar(); } };
+$('tarikh').onchange = papar;
+$('edit').onclick = () => {
+  if (!D) { $('mesej').textContent = 'Isi tahun dan kelas, kemudian klik Buka.'; return; }
+  $('borang').hidden = !$('borang').hidden;
+};
+$('simpanMurid').onclick = () => {
+  if (!D) return;
+  D.murid = [...new Set($('nama').value.split('\n').map(x => x.trim()).filter(Boolean))].sort();
+  if (tulis()) { $('borang').hidden = true; papar(); $('mesej').textContent = 'Senarai disimpan.'; }
+};
+$('sandar').onclick = () => {
+  const semua = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k.startsWith('kafa:')) semua[k] = localStorage.getItem(k);
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(semua)], { type: 'application/json' }));
+  a.download = 'rekod-kehadiran-' + $('tarikh').value + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+};
+$('pulih').onchange = async e => {
+  try {
+    const semua = JSON.parse(await e.target.files[0].text());
+    if (!confirm('Data kelas dalam fail ini akan menggantikan data sedia ada. Teruskan?')) return;
+    Object.entries(semua).filter(x => x[0].startsWith('kafa:')).forEach(x => localStorage.setItem(x[0], x[1]));
+    tutup(); $('guru').value = ''; mula();
+    $('mesej').textContent = 'Rekod berjaya dimuat naik.';
+  } catch (err) { $('mesej').textContent = 'Fail rekod tidak sah.'; }
+  e.target.value = '';
+};
+mula();
+function warnakan(w) { document.documentElement.dataset.warna = w; $('warna').value = w; }
+$('warna').onchange = () => {
+  warnakan($('warna').value);
+  try { localStorage.setItem('kafa-warna', $('warna').value); } catch (e) {}
+};
+try { warnakan(localStorage.getItem('kafa-warna') || 'biru'); } catch (e) {}
+</script>
+</body></html>
